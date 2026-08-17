@@ -1,0 +1,5 @@
+.workbuddy/
+limitup_result.json
+industry_map_probe.json
+__pycache__/
+*.pyc

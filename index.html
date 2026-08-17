@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>A股短线情绪监控 · 龙空龙</title>
+<script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+<script src="data.js"></script>
+<style>
+:root{
+  --bg:#f5f6f8; --card:#ffffff; --line:#e6e8eb;
+  --text:#1f2329; --muted:#6b7280; --faint:#9aa1ab;
+  --red:#e63946; --red-bg:#fdecec;
+  --green:#2d6a4f; --green-bg:#e8f3ed;
+  --amber:#b8860b; --amber-bg:#fdf3e0;
+  --blue:#185fa5; --blue-bg:#e6f1fb;
+  --radius:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"Microsoft YaHei",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);line-height:1.6;font-size:14px}
+.wrap{max-width:1080px;margin:0 auto;padding:16px}
+h1{font-size:20px;font-weight:600}
+h2{font-size:16px;font-weight:600;margin:28px 0 12px;padding-left:10px;border-left:4px solid var(--red)}
+h3{font-size:14px;font-weight:600}
+.muted{color:var(--muted);font-size:12px}
+.up{color:var(--red)} .down{color:var(--green)}
+
+/* 顶栏 */
+.topbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:4px 0 12px}
+.topbar .date-select{padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;font-size:13px;color:var(--text);cursor:pointer}
+
+/* 总览卡 */
+.overview{display:grid;grid-template-columns:240px 1fr;gap:16px;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.overview.defensive{background:var(--green-bg);border-color:#bfd8cc}
+.signal-box{text-align:center}
+.signal-light{width:120px;height:120px;margin:6px auto;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#fff;cursor:pointer;transition:transform .15s}
+.signal-light:hover{transform:scale(1.04)}
+.signal-light.red{background:var(--red)}
+.signal-light.yellow{background:var(--amber)}
+.signal-light.green{background:var(--green)}
+.signal-stage{margin-top:6px;font-weight:600}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px}
+.stat{background:var(--bg);border-radius:10px;padding:10px 12px}
+.stat .v{font-size:22px;font-weight:700}
+.stat .l{font-size:12px;color:var(--muted)}
+
+/* 通用卡片 */
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:16px;margin-bottom:14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media(max-width:760px){.grid2,.grid3{grid-template-columns:1fr}.overview{grid-template-columns:1fr}}
+.chart{width:100%;height:280px}
+.tag{display:inline-block;padding:2px 10px;border-radius:20px;font-size:12px;margin:2px 4px 2px 0}
+.tag.p0{background:var(--red-bg);color:var(--red)}
+.tag.p1{background:var(--amber-bg);color:var(--amber)}
+.tag.p2{background:var(--blue-bg);color:var(--blue)}
+.tag.p3{background:var(--green-bg);color:var(--green)}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:500;background:var(--bg)}
+tr:hover td{background:#fafbfc}
+
+/* 龙空龙状态机 */
+.stage-row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}
+.stage-pill{flex:1;min-width:100px;text-align:center;padding:10px 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);font-size:12px}
+.stage-pill.active{border-color:var(--red);background:var(--red-bg);font-weight:600}
+.stage-pill .act{font-size:12px;color:var(--muted)}
+.stage-pill.active .act{color:var(--red)}
+.reason-list{list-style:none;padding:0}
+.reason-list li{padding:6px 0;border-bottom:1px dashed var(--line);font-size:13px}
+.reason-list li:last-child{border:none}
+.foot{text-align:center;color:var(--faint);font-size:12px;padding:24px 0;border-top:1px solid var(--line);margin-top:24px}
+.dragon-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+.dragon-item{border:1px solid var(--line);border-radius:10px;padding:12px;background:var(--bg)}
+.dragon-item .head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px}
+.dragon-item .nm{font-weight:600;font-size:15px}
+.type-tag{display:inline-block;padding:2px 8px;border-radius:6px;font-size:11px;color:#fff;white-space:nowrap}
+.type-tag.space{background:var(--red)}
+.type-tag.theme{background:var(--blue)}
+.type-tag.mid{background:var(--amber)}
+.type-tag.new{background:var(--green)}
+.dragon-item .meta{font-size:12px;color:var(--muted)}
+.dragon-item .reason{font-size:13px;margin-top:6px}
+.dragon-item .path{font-size:12px;color:var(--muted);margin-top:4px}
+.plan-item{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:12px;background:var(--bg)}
+.plan-item .nm{font-weight:600;font-size:15px}
+.plan-item .logic{font-size:12px;color:var(--muted);margin:2px 0 8px}
+.plan-item table td{font-size:12px;padding:6px 8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <div>
+      <h1>A股短线情绪监控</h1>
+      <div class="muted">龙 → 空 → 龙 节奏决策仪表盘</div>
+    </div>
+    <select class="date-select" id="dateSelect" onchange="render(this.value)"></select>
+  </div>
+
+  <!-- 总览卡 -->
+  <div class="overview" id="overview">
+    <div class="signal-box">
+      <div class="muted">龙空龙信号灯</div>
+      <div class="signal-light" id="signalLight" onclick="toggleReasons()"></div>
+      <div class="signal-stage" id="signalStage"></div>
+      <div class="muted" id="signalAction"></div>
+    </div>
+    <div class="stats" id="statsBox"></div>
+  </div>
+
+  <!-- 模块A 当日复盘 -->
+  <h2>当日复盘</h2>
+  <div class="grid2">
+    <div class="card">
+      <h3>指数概览</h3>
+      <table id="indexTable"></table>
+    </div>
+    <div class="card">
+      <h3>主线题材 Top6</h3>
+      <table id="themeTable"></table>
+    </div>
+  </div>
+  <div class="card">
+    <h3>涨停股行业分布（申万一级）</h3>
+    <div class="chart" id="cIndustry" style="height:380px"></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <h3>连板龙头梯队</h3>
+      <table id="leaderTable"></table>
+      <div class="muted" id="ladderNote" style="margin-top:6px"></div>
+    </div>
+    <div class="card">
+      <h3>龙虎榜博弈</h3>
+      <div class="grid2">
+        <div><h3 class="muted" style="margin:4px 0">机构净买</h3><table id="lhbInst"></table></div>
+        <div><h3 class="muted" style="margin:4px 0">游资动向</h3><table id="lhbYz"></table></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 模块B 连板统计 -->
+  <h2>每日连板统计（历史序列）</h2>
+  <div class="grid2">
+    <div class="card"><h3>涨停 / 跌停家数趋势</h3><div class="chart" id="cLimit"></div></div>
+    <div class="card"><h3>连板高度趋势</h3><div class="chart" id="cHeight"></div></div>
+  </div>
+  <div class="grid2">
+    <div class="card"><h3>连板梯队分布</h3><div class="chart" id="cLadder"></div></div>
+    <div class="card"><h3>晋级率 / 炸板率（待积累）</h3><div class="chart" id="cPromo"></div></div>
+  </div>
+
+  <!-- 模块C 明日关注 -->
+  <h2>明日关注</h2>
+  <div class="card" id="watchBox"></div>
+  <div class="card" id="riskBox"></div>
+
+  <!-- 模块：龙头成龙复盘 & 明日预案 -->
+  <h2>龙头成龙复盘 & 明日预案</h2>
+  <div class="card">
+    <h3>当日成龙龙头（含成龙原因）</h3>
+    <div class="dragon-list" id="dragonList"></div>
+  </div>
+  <div class="card">
+    <h3>明日重点关注龙头（应对预案）</h3>
+    <div id="planList"></div>
+  </div>
+
+  <!-- 模块D 龙空龙策略 -->
+  <h2>龙空龙策略</h2>
+  <div class="card">
+    <h3>情绪周期状态机</h3>
+    <div class="stage-row" id="stageRow"></div>
+    <h3 style="margin-top:16px">触发依据（可反查）</h3>
+    <ul class="reason-list" id="reasonList"></ul>
+  </div>
+
+  <div class="foot">以上基于公开行情整理，仅供复盘参考，不构成投资建议。</div>
+</div>
+
+<script>
+// ============ 工具 ============
+const D = window.MARKET_DATA;
+const $ = id => document.getElementById(id);
+const pct = v => (v==null?"—":(v>0?"+":"")+v+(typeof v==="number"?"%":""));
+const cls = v => (v>0?"up":(v<0?"down":""));
+const toYi = v => (v/1e8).toFixed(1)+" 亿";
+
+// ============ 情绪温度计（加权合成） ============
+function mapLimitup(n){ // 涨停家数 -> 0-100
+  if(n>=100)return 92; if(n>=80)return 82; if(n>=60)return 70; if(n>=40)return 55; if(n>=25)return 40; if(n>=15)return 28; return 12;
+}
+function mapHeight(h){ // 连板高度 -> 0-100
+  if(h>=7)return 95; if(h>=6)return 85; if(h>=5)return 72; if(h>=4)return 60; if(h>=3)return 48; if(h>=2)return 32; return 12;
+}
+function mapRed(r){ return r==null?50:Math.round(r*100); }
+function mapPremium(p){ // 溢价率 % -> 0-100
+  if(p==null)return 50; return Math.max(0,Math.min(100, 50+p*8));
+}
+function mapPromo(p){ // 1进2晋级率 % -> 0-100（20% 为常见中性值）
+  if(p==null)return 50; return Math.max(20,Math.min(90, p*2+10));
+}
+function computeTemperature(d){
+  const w = {涨停:0.25, 封板率:0.20, 连板高度:0.20, 晋级率:0.15, 溢价率:0.10, 红盘:0.10};
+  const s = {};
+  s.涨停 = mapLimitup(d.涨停);
+  s.封板率 = d.封板率!=null ? d.封板率 : 60;
+  s.连板高度 = mapHeight(d.连板高度);
+  s.晋级率 = d.promotion!=null ? mapPromo(d.promotion[0]) : 50;
+  s.溢价率 = mapPremium(d.溢价率);
+  s.红盘 = mapRed(d.红盘占比);
+  let t = s.涨停*w.涨停 + s.封板率*w.封板率 + s.连板高度*w.连板高度 + s.晋级率*w.晋级率 + s.溢价率*w.溢价率 + s.红盘*w.红盘;
+  return { value: Math.round(t), factors: s };
+}
+
+// ============ 龙空龙规则引擎 ============
+function dragonEngine(d, dates){
+  const zt=d.涨停, dt=d.跌停, h=d.连板高度, yjl=d.溢价率, red=d.红盘占比, fb=d.封板率;
+  const reasons=[];
+  let stage, action, light;
+  reasons.push(`涨停 ${zt} 家，跌停 ${dt} 家`);
+  reasons.push(`连板高度 ${h} 板`);
+  reasons.push(fb==null?"封板率：待更新":`封板率 ${fb}%`);
+  reasons.push(yjl==null?"昨日涨停溢价：待更新":`昨日涨停今日溢价 ${yjl>0?"+":""}${yjl}%`);
+  reasons.push(red==null?"红盘占比：待更新":`红盘占比 ${(red*100).toFixed(0)}%`);
+
+  if(dt>=10 || (yjl!=null && yjl<0)){
+    stage="退潮/分歧"; action="空仓预警"; light="green";
+    reasons.push("判定：跌停增多或昨日涨停溢价转负 → 减仓/清仓");
+  } else if(zt>=80 && h>=4){
+    stage="高潮/主升"; action="持龙（重仓持有）"; light="red";
+    reasons.push("判定：涨停≥80 且连板高度≥4 且溢价为正 → 持有龙头");
+  } else if(zt>=40 && h>=3){
+    stage="发酵"; action="聚焦龙头（加仓）"; light="red";
+    reasons.push("判定：涨停 40~80 且连板高度≥3 → 聚焦核心龙头");
+  } else if(zt>=20 && h>=2){
+    stage="修复/启动"; action="试错新龙（轻仓）"; light="yellow";
+    reasons.push("判定：涨停 20~40 且高度 2~3 → 首板/一进二试错");
+  } else {
+    stage="冰点"; action="空仓（等待）"; light="green";
+    reasons.push("判定：涨停<20 且高度≤2 → 空仓等待新周期");
+  }
+  return { stage, action, light, reasons };
+}
+
+// ============ 渲染 ============
+const dates = Object.keys(D.daily).sort();
+function render(date){
+  const d = D.daily[date];
+  if(!d) return;
+  const t = computeTemperature(d);
+  const sig = dragonEngine(d, dates);
+
+  // 信号灯
+  const light = $("signalLight");
+  light.className = "signal-light " + sig.light;
+  light.textContent = sig.light==="red"?"持龙":(sig.light==="yellow"?"试错":"空仓");
+  $("signalStage").textContent = sig.stage;
+  $("signalAction").textContent = sig.action;
+  $("overview").className = "overview" + (sig.light==="green"?" defensive":"");
+
+  // 核心数字条
+  $("statsBox").innerHTML = [
+    ["情绪温度", t.value, ""],
+    ["涨停", d.涨停, "up"],
+    ["跌停", d.跌停, "down"],
+    ["连板高度", d.连板高度+"板", ""],
+    ["炸板", d.炸板数==null?"—":d.炸板数, ""],
+    ["封板率", d.炸板率==null?"—":(100-d.炸板率).toFixed(1)+"%", ""],
+    ["红盘占比", d.红盘占比==null?"—":(d.红盘占比*100).toFixed(0)+"%", ""],
+    ["成交额", (d.成交额_亿+"亿"), ""]
+  ].map(x=>`<div class="stat"><div class="v ${x[2]}">${x[1]}</div><div class="l">${x[0]}</div></div>`).join("");
+
+  // 指数
+  $("indexTable").innerHTML = "<tr><th>指数</th><th>收盘</th><th>涨跌幅</th></tr>" +
+    Object.entries(d.index).map(([k,v])=>`<tr><td>${k}</td><td>${v.close.toFixed(2)}</td><td class="${cls(v.pct)}">${pct(v.pct)}</td></tr>`).join("");
+
+  // 题材
+  $("themeTable").innerHTML = "<tr><th>题材</th><th>涨停</th><th>龙头</th><th>板块涨幅</th></tr>" +
+    (d.themes||[]).map(x=>`<tr><td>${x.name}</td><td>${x.涨停数}</td><td>${x.龙头}</td><td class="up">+${x.板块涨幅}%</td></tr>`).join("");
+
+  // 龙头梯队
+  $("leaderTable").innerHTML = "<tr><th>个股</th><th>连板</th><th>题材</th><th>备注</th></tr>" +
+    (d.leaders||[]).map(x=>`<tr><td>${x.name}<span class="muted"> ${x.code}</span></td><td class="up">${x.连板}板</td><td>${x.题材}</td><td class="muted">${x.备注}</td></tr>`).join("");
+  $("ladderNote").textContent = d.ladder来源 ? "连板梯队明细截至 "+d.ladder来源+"（数据源延迟 T-1）" : "";
+
+  // 龙虎榜
+  $("lhbInst").innerHTML = "<tr><th>个股</th><th>净买</th></tr>" +
+    ((d.lhb||{}).机构净买||[]).map(x=>`<tr><td>${x.name}</td><td class="up">${x.净买亿.toFixed(2)}亿</td></tr>`).join("");
+  $("lhbYz").innerHTML = "<tr><th>席位</th><th>净买</th></tr>" +
+    ((d.lhb||{}).游资动向||[]).map(x=>`<tr><td>${x.name}</td><td class="up">${x.净买亿.toFixed(2)}亿</td></tr>`).join("");
+
+  // 明日关注
+  const wc = d.明日关注||{};
+  $("watchBox").innerHTML = "<h3>次日观察清单（P0-P3 分级）</h3>" +
+    ["P0","P1","P2","P3"].map(g=>`<div style="margin:8px 0">${(wc[g]||[]).map(i=>`<span class="tag ${g.toLowerCase()}">${i}</span>`).join("")}</div>`).join("");
+
+  // 风险票
+  $("riskBox").innerHTML = "<h3>高位风险票（退潮预警）</h3><table><tr><th>个股</th><th>风险提示</th></tr>" +
+    (d.风险票||[]).map(x=>`<tr><td>${x.name}<span class="muted"> ${x.code}</span></td><td class="down">${x.风险}</td></tr>`).join("") + "</table>";
+
+  // 成龙复盘
+  const typeCls = {"空间龙":"space","题材龙":"theme","容量中军":"mid","低位新龙":"new"};
+  $("dragonList").innerHTML = (d.成龙复盘||[]).map(x=>`
+    <div class="dragon-item">
+      <div class="head">
+        <span class="nm">${x.name}<span class="muted" style="font-size:12px"> ${x.code}</span></span>
+        <span class="type-tag ${typeCls[x.类型]||"theme"}">${x.类型}</span>
+      </div>
+      <div class="meta">${x.连板}板 · ${x.题材}</div>
+      <div class="reason">${x.成龙原因}</div>
+      <div class="path">晋级路径：${x.晋级路径}</div>
+    </div>`).join("");
+
+  // 明日预案
+  $("planList").innerHTML = (d.明日预案||[]).map(x=>`
+    <div class="plan-item">
+      <div class="nm">${x.name}<span class="muted" style="font-size:12px"> ${x.code}</span></div>
+      <div class="logic">${x.关注逻辑}</div>
+      <table><tr><th>场景</th><th>动作</th><th>止损/退出</th></tr>
+      ${x.预案.map(p=>`<tr><td>${p.场景}</td><td>${p.动作}</td><td>${p.止损}</td></tr>`).join("")}
+      </table>
+    </div>`).join("");
+
+  // 状态机
+  const stages = [
+    ["冰点","空仓"],["修复/启动","试错新龙"],["发酵","聚焦龙头"],["高潮/主升","持龙"],["退潮/分歧","空仓预警"]
+  ];
+  $("stageRow").innerHTML = stages.map(s=>{
+    const active = s[0]===sig.stage ? " active":"";
+    return `<div class="stage-pill${active}">${s[0]}<div class="act">${s[1]}</div></div>`;
+  }).join("");
+
+  // 触发依据
+  $("reasonList").innerHTML = sig.reasons.map(r=>`<li>${r}</li>`).join("");
+
+  // 图表
+  drawCharts(date);
+}
+
+// ============ 图表 ============
+const charts = {};
+function getChart(id){ if(!charts[id]) charts[id]=echarts.init($(id)); return charts[id]; }
+function seriesData(fn){
+  return dates.map(dt=>{ const x=D.daily[dt]; return {date:dt, v: fn(x)}; }).filter(x=>x.v!=null);
+}
+function drawCharts(date){
+  if(typeof echarts==="undefined") return;
+  const arr = dates;
+
+  // 涨停/跌停
+  getChart("cLimit").setOption({
+    tooltip:{trigger:"axis"},
+    legend:{data:["涨停","跌停"],top:0},
+    grid:{left:40,right:20,top:30,bottom:30},
+    xAxis:{type:"category",data:arr},
+    yAxis:{type:"value"},
+    series:[
+      {name:"涨停",type:"line",smooth:true,data:arr.map(dt=>D.daily[dt].涨停),itemStyle:{color:"#e63946"},areaStyle:{color:"rgba(230,57,70,.12)"}},
+      {name:"跌停",type:"line",smooth:true,data:arr.map(dt=>D.daily[dt].跌停),itemStyle:{color:"#2d6a4f"}}
+    ]
+  });
+
+  // 连板高度
+  getChart("cHeight").setOption({
+    tooltip:{trigger:"axis"},
+    grid:{left:40,right:20,top:20,bottom:30},
+    xAxis:{type:"category",data:arr},
+    yAxis:{type:"value",minInterval:1},
+    series:[{name:"连板高度",type:"line",smooth:true,data:arr.map(dt=>D.daily[dt].连板高度),itemStyle:{color:"#e63946"},lineStyle:{width:3},symbolSize:8}]
+  });
+
+  // 梯队堆叠
+  const cats=["首板","2板","3板","4板","5板+"];
+  getChart("cLadder").setOption({
+    tooltip:{trigger:"axis"},
+    legend:{data:cats,top:0},
+    grid:{left:40,right:20,top:30,bottom:30},
+    xAxis:{type:"category",data:arr},
+    yAxis:{type:"value"},
+    series:cats.map((c,i)=>({name:c,type:"bar",stack:"l",data:arr.map(dt=>{const l=D.daily[dt].ladder;return l?l[c]:0;}),itemStyle:{color:["#e63946","#f06b57","#f0997b","#f5c4b3","#fcebeb"][i]}}))
+  });
+
+  // 晋级率 + 炸板率
+  const hasPromo = dates.some(dt=>D.daily[dt].promotion!=null || D.daily[dt].炸板率!=null);
+  getChart("cPromo").setOption({
+    title: hasPromo?null:{text:"待积累历史数据",left:"center",top:"middle",textStyle:{color:"#9aa1ab",fontSize:13,fontWeight:400}},
+    tooltip:{trigger:"axis"},
+    legend:{data:["1进2","2进3","3进4","炸板率"],top:0},
+    grid:{left:40,right:20,top:30,bottom:30},
+    xAxis:{type:"category",data:arr},
+    yAxis:{type:"value",max:100,axisLabel:{formatter:"{value}%"}},
+    series: hasPromo ? [
+      ...["1进2","2进3","3进4"].map((n,i)=>({
+        name:n, type:"line",
+        data: arr.map(dt=>{const p=D.daily[dt].promotion; return p?p[i]:null;}),
+        itemStyle:{color:["#e63946","#b8860b","#185fa5"][i]}
+      })),
+      { name:"炸板率", type:"line", data: arr.map(dt=>{const v=D.daily[dt].炸板率; return v!=null?v:null;}), itemStyle:{color:"#2d6a4f"}, lineStyle:{type:"dashed"} }
+    ] : []
+  });
+
+  // 涨停股行业分布饼图
+  const ind = (D.daily[date].行业分布 || []).slice().sort((a,b)=>b.value-a.value);
+  getChart("cIndustry").setOption({
+    tooltip:{trigger:"item", formatter:"{b}: {c} 家 ({d}%)"},
+    legend:{type:"scroll", orient:"vertical", right:6, top:18, bottom:18, textStyle:{fontSize:11}, itemWidth:10, itemHeight:10},
+    series:[{
+      type:"pie",
+      radius:["32%","68%"],
+      center:["36%","50%"],
+      avoidLabelOverlap:true,
+      itemStyle:{borderRadius:4, borderColor:"#fff", borderWidth:1},
+      label:{formatter:"{b} {c}", fontSize:11},
+      labelLine:{length:6, length2:4},
+      data: ind.map(x=>({name:x.name, value:x.value}))
+    }]
+  });
+
+  if(typeof echarts!=="undefined"){
+    Object.values(charts).forEach(c=>c.resize());
+  }
+}
+window.addEventListener("resize",()=>Object.values(charts).forEach(c=>c.resize()));
+
+// ============ 信号反查 ============
+function toggleReasons(){
+  const el = $("reasonList");
+  el.style.display = el.style.display==="none" ? "" : "none";
+}
+
+// ============ 初始化 ============
+(function init(){
+  const sel = $("dateSelect");
+  sel.innerHTML = dates.map(dt=>{
+    const lb = dt===D.meta.lastTradingDay ? dt+"（最新）" : dt;
+    return `<option value="${dt}" ${dt===D.meta.lastTradingDay?"selected":""}>${lb}</option>`;
+  }).join("");
+  render(D.meta.lastTradingDay);
+})();
+</script>
+</body>
+</html>
